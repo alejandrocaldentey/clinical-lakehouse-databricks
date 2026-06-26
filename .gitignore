@@ -1,0 +1,33 @@
+# Databricks / notebooks
+.databricks/
+*.dbc
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Data / checkpoints (never commit data or streaming state)
+data/
+*.parquet
+*.json.gz
+_chk/
+_schema/
+_checkpoint/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Secrets — never commit credentials
+.env
+*.secret
+*credentials*
