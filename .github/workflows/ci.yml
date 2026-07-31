@@ -49,7 +49,7 @@ jobs:
       - name: No credentials, tokens or workspace hostnames in committed cells
         run: |
           python - <<'PY'
-          import pathlib, re, sys
+          import json, pathlib, re, sys
           # Patterns chosen to catch real leaks, not prose. Case-insensitive.
           patterns = {
               "AWS access key id":        r"AKIA[0-9A-Z]{16}",
@@ -64,13 +64,31 @@ jobs:
                    if p.is_file()
                    and p.suffix in {".ipynb", ".py", ".md", ".yml", ".yaml", ".sql"}
                    and ".git/" not in str(p)]
+
+          def scannable(path):
+              """Yield (label, text) chunks. A notebook is JSON: scanning it raw would miss
+              password = "x" because the quotes arrive escaped, so decode each cell's
+              source (and its text output) and scan that instead."""
+              raw = path.read_text(encoding="utf-8", errors="ignore")
+              if path.suffix != ".ipynb":
+                  yield str(path), raw
+                  return
+              try:
+                  doc = json.loads(raw)
+              except json.JSONDecodeError:
+                  yield str(path), raw          # step 1 already failed the build
+                  return
+              for i, cell in enumerate(doc.get("cells", [])):
+                  yield f"{path} cell {i}", "".join(cell.get("source", []))
+                  for out in cell.get("outputs", []):
+                      yield f"{path} cell {i} output", "".join(out.get("text", []))
+
           hits = []
           for f in files:
-              text = f.read_text(encoding="utf-8", errors="ignore")
-              for label, pat in patterns.items():
-                  for m in re.finditer(pat, text, re.IGNORECASE):
-                      line = text[:m.start()].count("\n") + 1
-                      hits.append(f"{f}:{line}  {label}")
+              for label_where, text in scannable(f):
+                  for label, pat in patterns.items():
+                      if re.search(pat, text, re.IGNORECASE):
+                          hits.append(f"{label_where}  {label}")
           if hits:
               print("Potential secrets found:")
               print("\n".join(hits))
