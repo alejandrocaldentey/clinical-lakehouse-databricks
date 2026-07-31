@@ -1,0 +1,93 @@
+name: CI
+
+# Notebook-only repository: the CI cannot run Spark (Databricks-hosted), so it
+# validates the two things that CAN break silently in a portfolio repo — the
+# notebooks being unreadable JSON, and a credential leaking into a committed cell.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate-notebooks:
+    name: Validate notebooks & scan for secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Notebooks are valid JSON with the expected nbformat
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          nbs = sorted(pathlib.Path("notebooks").glob("*.ipynb"))
+          if not nbs:
+              print("No notebooks committed yet - nothing to validate.")
+              sys.exit(0)
+          bad = []
+          for nb in nbs:
+              try:
+                  doc = json.loads(nb.read_text(encoding="utf-8"))
+              except json.JSONDecodeError as e:
+                  bad.append(f"{nb}: invalid JSON ({e})")
+                  continue
+              if "cells" not in doc or "nbformat" not in doc:
+                  bad.append(f"{nb}: missing 'cells' or 'nbformat'")
+                  continue
+              print(f"OK  {nb}  ({len(doc['cells'])} cells, nbformat {doc['nbformat']})")
+          if bad:
+              print("\nFAILED:")
+              print("\n".join(bad))
+              sys.exit(1)
+          PY
+
+      - name: No credentials, tokens or workspace hostnames in committed cells
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          # Patterns chosen to catch real leaks, not prose. Case-insensitive.
+          patterns = {
+              "AWS access key id":        r"AKIA[0-9A-Z]{16}",
+              "Databricks PAT":           r"dapi[0-9a-f]{32}",
+              "GitHub token":             r"gh[pousr]_[A-Za-z0-9]{36,}",
+              "Private key block":        r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+              "Databricks workspace URL": r"https://[a-z0-9-]+\.cloud\.databricks\.com",
+              "Azure Databricks URL":     r"https://adb-[0-9]+\.[0-9]+\.azuredatabricks\.net",
+              "Assigned secret literal":  r"(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*[\"'][^\"'{}$][^\"']{7,}[\"']",
+          }
+          files = [p for p in pathlib.Path(".").rglob("*")
+                   if p.is_file()
+                   and p.suffix in {".ipynb", ".py", ".md", ".yml", ".yaml", ".sql"}
+                   and ".git/" not in str(p)]
+          hits = []
+          for f in files:
+              text = f.read_text(encoding="utf-8", errors="ignore")
+              for label, pat in patterns.items():
+                  for m in re.finditer(pat, text, re.IGNORECASE):
+                      line = text[:m.start()].count("\n") + 1
+                      hits.append(f"{f}:{line}  {label}")
+          if hits:
+              print("Potential secrets found:")
+              print("\n".join(hits))
+              sys.exit(1)
+          print(f"Scanned {len(files)} files - no credentials, tokens or workspace hostnames found.")
+          PY
+
+      - name: Data files are not committed
+        run: |
+          python - <<'PY'
+          import pathlib, sys
+          forbidden = {".parquet", ".csv", ".dbc"}
+          found = [str(p) for p in pathlib.Path(".").rglob("*")
+                   if p.is_file() and p.suffix.lower() in forbidden]
+          if found:
+              print("Data files must not be committed (all data is generated in-notebook):")
+              print("\n".join(found))
+              sys.exit(1)
+          print("No data files committed - correct: every dataset is generated in-notebook from a seed.")
+          PY
