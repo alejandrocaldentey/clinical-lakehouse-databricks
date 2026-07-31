@@ -16,10 +16,11 @@
 > describe the current build, which extends notebook `03` with an **SCD Type 2 patient
 > dimension** (section E), a **Gold table joined against the current dimension version**
 > (F), a cost read of that merge/join (G) and a prescriptive **Platinum layer** (H).
-> The refreshed `notebooks/03_streaming_autoloader_scd2.ipynb` is being re-exported from
-> the Databricks workspace with its executed output cells and lands here next — the copy
-> currently committed stops at section D (Auto Loader + streaming MERGE). Notebooks `01`
-> and `02` are current.
+> The copy of `notebooks/03_streaming_autoloader_scd2.ipynb` committed here stops at
+> section D (Auto Loader + streaming MERGE); sections E-H are written but not yet in this
+> repo. They will be added once the notebook has been run end to end in a Databricks
+> workspace and re-exported with its output cells — code that has never been executed does
+> not belong in a portfolio repo. Notebooks `01` and `02` are current.
 
 ---
 
