@@ -8,6 +8,18 @@
 ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-ACID-00ADD8)
 ![PySpark](https://img.shields.io/badge/PySpark-Structured%20Streaming-E25A1C?logo=apachespark&logoColor=white)
 ![Architecture](https://img.shields.io/badge/Architecture-Medallion-FBBF24)
+[![CI](https://github.com/alejandrocaldentey/clinical-lakehouse-databricks/actions/workflows/ci.yml/badge.svg)](https://github.com/alejandrocaldentey/clinical-lakehouse-databricks/actions/workflows/ci.yml)
+
+---
+
+> **Repo status — July 2026.** The documentation, architecture notes and CI in this repo
+> describe the current build, which extends notebook `03` with an **SCD Type 2 patient
+> dimension** (section E), a **Gold table joined against the current dimension version**
+> (F), a cost read of that merge/join (G) and a prescriptive **Platinum layer** (H).
+> The refreshed `notebooks/03_streaming_autoloader_scd2.ipynb` is being re-exported from
+> the Databricks workspace with its executed output cells and lands here next — the copy
+> currently committed stops at section D (Auto Loader + streaming MERGE). Notebooks `01`
+> and `02` are current.
 
 ---
 
@@ -69,8 +81,19 @@ broadcast vs shuffle joins, append idempotency. Scaled with `spark.range`
 **3 · Real incremental ingestion** — `notebooks/03_streaming_autoloader_scd2.ipynb`
 **Auto Loader (`cloudFiles`)** discovers new files on a Unity Catalog Volume with
 schema evolution + checkpoint (**exactly-once**); **streaming MERGE** via
-`foreachBatch` upserts to Silver; **SCD Type 2** patient dimension preserves
-history; Gold joins against the *current* dimension version.
+`foreachBatch` upserts to Silver; **SCD Type 2** `dim_patient` (two-step MERGE:
+close current row, insert new version) built from the registry's **full daily
+extract**; Gold joins the event stream against the *current* dimension version
+and reads the merge/join cost in the Query Profile.
+
+**4 · Prescriptive insight (Platinum layer)** — same notebook, section H.
+`platinum_department_risk` crosses two Gold facts (readmission x alarms) at their
+shared department grain and turns them into a **decision**, not just a number:
+sourced thresholds (CMS HRRP baseline for readmission; a statistical control limit
+for alarms, since no external benchmark applies to that metric), a severity, a
+recommended action, and a generated one-sentence insight per department. "Platinum"
+is not an official Databricks tier — it is a deliberate, declared extension (see
+`docs/ARCHITECTURE.md`).
 
 ---
 
@@ -90,6 +113,11 @@ history; Gold joins against the *current* dimension version.
   re-running does not reprocess; dropping new files ingests only those.
 - **Cost read from the Query Profile**, not from the task count: look for spill,
   skew (max ≫ median), shuffle bytes, and file skipping.
+- **Thresholds are sourced, not invented — and never borrowed from a metric they don't
+  measure.** The readmission cutoff cites a real CMS baseline; the alarm cutoff uses a
+  statistical control limit against the fleet's own mean because no public benchmark
+  exists for that specific metric. Both are written as configuration (a real deployment
+  varies them per client), not hardcoded business logic.
 
 ---
 
@@ -97,7 +125,7 @@ history; Gold joins against the *current* dimension version.
 
 `Databricks (Free Edition, serverless)` · `Delta Lake` · `PySpark` · `Spark SQL` ·
 `Structured Streaming` · `Auto Loader (cloudFiles)` · `Unity Catalog (Volumes)` ·
-`Medallion architecture` · `SCD Type 2`
+`Medallion architecture` · `SCD Type 2` · `Prescriptive analytics (Platinum layer)`
 
 ---
 
@@ -107,6 +135,9 @@ history; Gold joins against the *current* dimension version.
 clinical-lakehouse-databricks/
 ├── README.md
 ├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── ci.yml               # notebook JSON validation + secret/data scan
 ├── notebooks/
 │   ├── 01_medallion_base.ipynb
 │   ├── 02_multisource.ipynb
@@ -115,6 +146,15 @@ clinical-lakehouse-databricks/
     ├── ARCHITECTURE.md          # design rationale, layer contracts
     └── query-profile-notes.md   # how to read cost/health of a job
 ```
+
+### What CI checks (and what it deliberately does not)
+
+Spark runs on Databricks, not on a GitHub runner, so CI does **not** attempt to execute
+the pipeline — pretending to would be theatre. It guards the two things that break
+silently in a notebook repo: every `.ipynb` must be valid JSON with the expected
+`nbformat`, and no credential, token or workspace hostname may appear in any committed
+cell. It also fails the build if a data file is ever committed, because every dataset
+here is generated in-notebook from a seed.
 
 ---
 
@@ -144,8 +184,9 @@ clinical-lakehouse-databricks/
 Data modeling (Medallion) · distributed processing with Spark (shuffle, skew,
 broadcast joins) · Delta Lake (ACID, MERGE, time travel) · incremental & streaming
 ingestion (Auto Loader, exactly-once) · slowly changing dimensions (SCD2) · data
-quality and idempotency testing · cost/performance reading · **translating a
-technical pipeline into a business decision**.
+quality and idempotency testing · cost/performance reading · **prescriptive analytics
+design (thresholds, severity, recommended action)** · **translating a technical
+pipeline into a business decision**.
 
 ---
 
