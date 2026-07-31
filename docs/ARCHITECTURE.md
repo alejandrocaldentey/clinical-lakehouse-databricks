@@ -51,6 +51,13 @@ flowchart TB
     G2 --> P1
 ```
 
+> **Scope note.** `dim_patient`, `gold_alarm_by_department` and `platinum_department_risk`
+> (sections E-H of notebook `03`) are described here but are **not yet created by any
+> notebook committed to this repo** — the committed copy of `03` stops at section D. This
+> document deliberately describes the design ahead of the commit rather than the other way
+> round; see the status note in the README. Everything else in the diagram is created by
+> the notebooks as committed.
+
 Two things are worth reading off this diagram.
 
 **`dim_patient` is fed by a full daily extract, not a change feed.** The registry does
