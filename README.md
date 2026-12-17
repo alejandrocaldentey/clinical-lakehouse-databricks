@@ -12,15 +12,10 @@
 
 ---
 
-> **Repo status — July 2026.** The documentation, architecture notes and CI in this repo
-> describe the current build, which extends notebook `03` with an **SCD Type 2 patient
-> dimension** (section E), a **Gold table joined against the current dimension version**
-> (F), a cost read of that merge/join (G) and a prescriptive **Platinum layer** (H).
-> The copy of `notebooks/03_streaming_autoloader_scd2.ipynb` committed here stops at
-> section D (Auto Loader + streaming MERGE); sections E-H are written but not yet in this
-> repo. They will be added once the notebook has been run end to end in a Databricks
-> workspace and re-exported with its output cells — code that has never been executed does
-> not belong in a portfolio repo. Notebooks `01` and `02` are current.
+> **Status: ✅ complete, checked on open-source Spark.** CI runs the three notebooks from start to finish
+> on Spark + Delta Lake and checks what they promise. Two things are specific to Databricks and are *not*
+> covered by that run: Auto Loader (replaced by Spark's file stream) and the serverless environment.
+> Sections E-H of notebook `03` have not been run on Databricks yet.
 
 ---
 
@@ -36,6 +31,39 @@ It is intentionally small in data volume but **production-shaped** in its engine
 the same code runs on a real cloud object store by changing a path.
 
 ---
+
+## What the run proves
+
+| Check | Result |
+|---|---|
+| Same ingestion repeated: rows in Bronze | 150,000 → 150,000 |
+| Two new files arrive: only those enter | 250,000 |
+| Patient history after day 1 | 801 rows, 801 current |
+| Day 2 sends 806 rows, 46 matter, and it is loaded twice | 847 rows, 806 current, 41 closed |
+| A failing machine is planted in Neurology | Neurology, and only Neurology, turns `HIGH` |
+
+**Running it also found a mistake.** The notebook calculated a readmission rate of 0.71 and the right one
+is 0.43. The first admission of each patient has no previous one, so its flag was null and `AVG` dropped it
+from the denominator. It also changed which department came first. The data was clean; the definition was
+not. The check now lives in CI.
+
+## Is it ready for an AI agent?
+
+An agent is only as reliable as the architecture under it. Every case in
+[my portfolio](https://github.com/alejandrocaldentey) is checked against the same five layers.
+
+| Layer | Status | In this repository |
+|---|---|---|
+| **1. Tested data** | ✅ | CI runs every notebook and checks the results above |
+| **2. Certified metrics** | 🟡 | Thresholds are named configuration, but the metric definitions still live inside the notebooks |
+| **3. Tools for the agent** | ⚪ | Read-only access to Gold and Platinum, the only layers without patient identifiers |
+| **4. Measured agent** | ⚪ | Questions that try to reach one patient: the agent must refuse all of them |
+| **5. A person decides** | ✅ | Platinum recommends one action per department. A person takes it |
+
+✅ works · 🟡 in part · ⚪ designed only
+
+**Why it matters here:** this is health data. The first design question is not what the agent can answer,
+but what it must never see.
 
 ## The business question
 
@@ -90,8 +118,8 @@ and reads the merge/join cost in the Query Profile.
 **4 · Prescriptive insight (Platinum layer)** — same notebook, section H.
 `platinum_department_risk` crosses two Gold facts (readmission x alarms) at their
 shared department grain and turns them into a **decision**, not just a number:
-sourced thresholds (CMS HRRP baseline for readmission; a statistical control limit
-for alarms, since no external benchmark applies to that metric), a severity, a
+sourced thresholds (CMS HRRP baseline for readmission; a control limit for
+proportions for alarms, since no external benchmark applies to that metric), a severity, a
 recommended action, and a generated one-sentence insight per department. "Platinum"
 is not an official Databricks tier — it is a deliberate, declared extension (see
 `docs/ARCHITECTURE.md`).
@@ -138,24 +166,25 @@ clinical-lakehouse-databricks/
 ├── .gitignore
 ├── .github/
 │   └── workflows/
-│       └── ci.yml               # notebook JSON validation + secret/data scan
+│       └── ci.yml               # runs the notebooks + secret/data scan
 ├── notebooks/
 │   ├── 01_medallion_base.ipynb
 │   ├── 02_multisource.ipynb
 │   └── 03_streaming_autoloader_scd2.ipynb
+├── tools/
+│   └── run_local.py             # runs everything on open-source Spark
 └── docs/
     ├── ARCHITECTURE.md          # design rationale, layer contracts
     └── query-profile-notes.md   # how to read cost/health of a job
 ```
 
-### What CI checks (and what it deliberately does not)
+### What CI checks
 
-Spark runs on Databricks, not on a GitHub runner, so CI does **not** attempt to execute
-the pipeline — pretending to would be theatre. It guards the two things that break
-silently in a notebook repo: every `.ipynb` must be valid JSON with the expected
-`nbformat`, and no credential, token or workspace hostname may appear in any committed
-cell. It also fails the build if a data file is ever committed, because every dataset
-here is generated in-notebook from a seed.
+- **The notebooks run.** [`tools/run_local.py`](tools/run_local.py) executes them on open-source Spark +
+  Delta Lake, in the documented order, repeating the cells that must be safe to repeat. It translates only
+  what is exclusive to Databricks, and lists it.
+- **Nothing leaks.** No credential, token or workspace hostname in any cell, and no data file committed:
+  every dataset is generated in the notebook from a seed.
 
 ---
 
@@ -165,7 +194,8 @@ here is generated in-notebook from a seed.
 2. `File → Import` each notebook from `notebooks/`.
 3. Run `01` top-to-bottom first (it creates the `clinical_demo` catalog/schema and
    the base tables); `02` and `03` build on the same lakehouse.
-4. All data is **synthetic and generated in-notebook** (same `seed` → reproducible).
+4. Without Databricks (Java 17+ and Python): `pip install -r tools/requirements.txt && python tools/run_local.py`.
+5. All data is **synthetic and generated in-notebook** (same `seed` → reproducible).
    No external data or credentials required.
 
 ---
@@ -180,23 +210,9 @@ here is generated in-notebook from a seed.
 
 ---
 
-## Skills demonstrated
-
-Data modeling (Medallion) · distributed processing with Spark (shuffle, skew,
-broadcast joins) · Delta Lake (ACID, MERGE, time travel) · incremental & streaming
-ingestion (Auto Loader, exactly-once) · slowly changing dimensions (SCD2) · data
-quality and idempotency testing · cost/performance reading · **prescriptive analytics
-design (thresholds, severity, recommended action)** · **translating a technical
-pipeline into a business decision**.
-
----
-
 ## About
 
 Built as a hands-on data-engineering case study, sized for a SME analytics context.
 The clinical/dialysis framing mirrors a real reporting need (alarm and readmission
 panels by service). Architecture and pipeline by **Alejandro Caldentey** ·
 [Datalethia](https://datalethia.com).
-
-> _Language note: this README is in English (portfolio standard). A Spanish version
-> can be generated on request._

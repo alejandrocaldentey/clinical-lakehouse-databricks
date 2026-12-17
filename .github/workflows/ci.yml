@@ -1,8 +1,7 @@
 name: CI
 
-# Notebook-only repository: the CI cannot run Spark (Databricks-hosted), so it
-# validates the two things that CAN break silently in a portfolio repo — the
-# notebooks being unreadable JSON, and a credential leaking into a committed cell.
+# Two jobs: run every notebook on open-source Spark + Delta Lake and check what it
+# promises, and make sure no credential or data file is committed.
 on:
   push:
     branches: [main]
@@ -11,6 +10,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  run-notebooks:
+    name: Run the notebooks on open-source Spark
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tools/requirements.txt
+      - run: python tools/run_local.py
+
   validate-notebooks:
     name: Validate notebooks & scan for secrets
     runs-on: ubuntu-latest
