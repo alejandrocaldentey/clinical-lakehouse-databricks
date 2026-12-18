@@ -134,9 +134,14 @@ def main() -> None:
 
     print("\n=== what the notebooks promise ===")
     expect("01 duplicates removed, one row merged in", rows("silver_encounters"), 2001)
-    worst = spark.sql("""SELECT MAX(r) FROM (SELECT SUM(readmissions_30d) / SUM(admissions) r
+    # Read the rate the notebook publishes, not one recomputed here: a check that recomputes the
+    # metric passes even when the published column is wrong (it did, until 18 Dec 2026).
+    wrong_rows = spark.sql("""SELECT COUNT(*) FROM clinical_demo.gold_department_daily
+                              WHERE ABS(readmission_rate_30d - readmissions_30d / admissions) > 0.001""").first()[0]
+    expect("01 published rate = readmissions / all admissions, every row", wrong_rows, 0)
+    worst = spark.sql("""SELECT MAX(r) FROM (SELECT AVG(readmission_rate_30d) r
                          FROM clinical_demo.gold_department_daily GROUP BY department)""").first()[0]
-    expect("01 first admissions are in the denominator (rate below 0.5)", worst < 0.5, True)
+    expect("01 published rate stays below 0.5 in every department", worst < 0.5, True)
     expect("02 duplicates removed", rows("silver_encounters_s2"), 80_000)
     expect("03 each event ingested once, after three ingestions", silver_before_fault, 250_000)
     expect("03 dim_patient after day 1 (rows, current, closed)", env["dim_day1"], (801, 801, 0))
