@@ -16,7 +16,7 @@ flowchart TB
     subgraph BRZ["BRONZE - raw + lineage"]
         B1["bronze_encounters"]
         B2["bronze_machine_events"]
-        B3["bronze_patients"]
+        B3["bronze_patients<br/>(notebook 02)"]
     end
 
     subgraph SLV["SILVER - clean, de-duplicated, conformed"]
@@ -42,7 +42,7 @@ flowchart TB
     B1 --> V1
     B2 --> V2
     B3 --> V3
-    V3 -->|derive what changed| V4
+    S3 -->|derive what changed| V4
     V1 --> G1
     V2 --> G2
     V2 --> G3
@@ -50,13 +50,6 @@ flowchart TB
     G1 --> P1
     G2 --> P1
 ```
-
-> **Scope note.** `dim_patient`, `gold_alarm_by_department` and `platinum_department_risk`
-> (sections E-H of notebook `03`) are described here but are **not yet created by any
-> notebook committed to this repo** — the committed copy of `03` stops at section D. This
-> document deliberately describes the design ahead of the commit rather than the other way
-> round; see the status note in the README. Everything else in the diagram is created by
-> the notebooks as committed.
 
 Two things are worth reading off this diagram.
 
@@ -142,9 +135,10 @@ sentence.**
 columns would blur the exact number the layer exists to make trustworthy.
 
 **Thresholds are configuration, not logic.** `READMISSION_THRESHOLD` (illustrative CMS
-HRRP baseline, ~20% national rate at program inception, 2012) and `ALARM_Z_THRESHOLD`
-(a statistical control limit against this fleet's own mean — no public benchmark exists
-for "% of dialysis readings that are alarms") are both named constants at the top of the
+HRRP baseline, ~20% national rate at program inception, 2012) and `ALARM_SIGMAS`
+(a control limit for proportions, three standard errors above the fleet's own rate — no public
+benchmark exists for "% of dialysis readings that are alarms"; a plain z-score between five
+departments could never fire, because with five values it cannot exceed 1.79) are both named constants at the top of the
 cell, not buried in the branching logic. A real deployment would move them to a small
 per-client config table; not built here because a config table for a one-client demo is
 complexity without payoff — noted as a next step.
